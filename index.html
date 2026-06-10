@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engagement Delivery Console (Prototype, Sample Data)</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --panel: #ffffff; --line: #d9dee4; --ink: #1b1f24;
+    --muted: #5c6670; --accent: #0a7a3d; --warn: #b35c00; --block: #b3261e;
+    --chip: #eef1f4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 14px 22px; }
+  header h1 { font-size: 18px; margin: 0; }
+  header p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  .sample { display: inline-block; background: #fff3cd; border: 1px solid #d9b430; color: #6b5200;
+            font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-left: 8px; }
+  nav { display: flex; gap: 8px; padding: 12px 22px 0; }
+  nav button { border: 1px solid var(--line); background: var(--panel); padding: 8px 14px;
+               border-radius: 8px 8px 0 0; font-size: 13px; cursor: pointer; }
+  nav button.active { border-bottom-color: var(--panel); font-weight: 700; }
+  main { padding: 16px 22px 40px; }
+  .board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .phase { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-height: 240px; }
+  .phase h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 8px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; background: #fbfcfd; }
+  .card b { font-size: 13px; }
+  .card .small { font-size: 11px; color: var(--muted); margin: 4px 0; }
+  .gate { font-size: 12px; margin: 3px 0; display: flex; gap: 6px; align-items: flex-start; }
+  .gate input { margin-top: 2px; }
+  .advance { margin-top: 8px; width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--line);
+             background: var(--chip); font-size: 12px; cursor: pointer; }
+  .advance:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .advance:disabled { color: var(--muted); cursor: not-allowed; }
+  .gatehint { font-size: 11px; color: var(--block); margin-top: 4px; }
+  table { border-collapse: collapse; width: 100%; background: var(--panel); }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; font-size: 13px; text-align: left; }
+  th { background: var(--chip); font-size: 12px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .go { color: var(--accent); font-weight: 700; } .nogo { color: var(--block); font-weight: 700; }
+  .watch { color: var(--warn); font-weight: 700; }
+  .playbook { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+  .playbook h3 { margin: 0 0 6px; font-size: 14px; }
+  .playbook ol { margin: 6px 0 0 18px; padding: 0; font-size: 13px; }
+  .playbook li { margin: 3px 0; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 14px; max-width: 760px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Engagement Delivery Console <span class="sample">SAMPLE DATA</span></h1>
+  <p>Prototype by Shrish Manglik for the Instacart Enterprise AI Pod, AI Engagement Manager application.
+     Maps to two named JD duties: a running view of cost-to-deliver across the portfolio, and playbooks that become delivery frameworks.
+     All partners and numbers below are invented samples, clearly labeled, for demonstration only.</p>
+</header>
+<nav>
+  <button id="tab-board" class="active" onclick="show('board')">Portfolio Board</button>
+  <button id="tab-cost" onclick="show('cost')">Cost-to-Deliver</button>
+  <button id="tab-playbooks" onclick="show('playbooks')">Playbook Library</button>
+</nav>
+<main>
+  <section id="view-board"></section>
+  <section id="view-cost" class="hidden"></section>
+  <section id="view-playbooks" class="hidden"></section>
+  <p class="note">Control model: a card cannot advance until every gate in its current phase is checked.
+     There is no override button by design. The same playbook data that renders the library also generates the gates,
+     so the framework and the enforcement can never drift apart.</p>
+</main>
+<script>
+"use strict";
+
+// Single source of truth: playbooks define the gates each phase enforces.
+const PLAYBOOKS = {
+  "Discovery":      ["Stakeholder map written and confirmed", "Problem statement signed by partner sponsor", "Success metrics drafted with baseline values"],
+  "Scoping":        ["Workstreams and owners listed", "Milestone plan with dates agreed", "Cost model drafted and reviewed"],
+  "Deployment":     ["Integration checklist complete", "Test loop running against partner workflows", "Risk log current with owners"],
+  "Adoption":       ["Operator training delivered", "Usage reviewed against success metrics", "Change management plan active"],
+  "Sustained Value": ["Quarterly value review scheduled", "Feedback loop to R&D documented", "Renewal or expansion decision recorded"]
+};
+const PHASES = Object.keys(PLAYBOOKS);
+
+// Sample engagements. Names are placeholders, not real partners.
+const ENGAGEMENTS = [
+  { name: "Retail Partner A (Sample)", phase: 1, hours: { 0: 60, 1: 45 }, rate: 180, budget: 45000, done: { 0: [true, true, true], 1: [true, false, false] } },
+  { name: "CPG Partner B (Sample)",    phase: 0, hours: { 0: 25 },        rate: 180, budget: 30000, done: { 0: [true, true, false] } },
+  { name: "Grocery Partner C (Sample)", phase: 3, hours: { 0: 50, 1: 40, 2: 120, 3: 30 }, rate: 180, budget: 50000,
+    done: { 0: [true, true, true], 1: [true, true, true], 2: [true, true, true], 3: [false, false, false] } }
+];
+
+function gatesFor(engagement) {
+  const phaseName = PHASES[engagement.phase];
+  const checks = engagement.done[engagement.phase] || PLAYBOOKS[phaseName].map(() => false);
+  engagement.done[engagement.phase] = checks;
+  return PLAYBOOKS[phaseName].map((label, i) => ({ label, checked: checks[i] }));
+}
+
+function costOf(engagement) {
+  return Object.values(engagement.hours).reduce((sum, h) => sum + h, 0) * engagement.rate;
+}
+
+function renderBoard() {
+  const root = document.getElementById("view-board");
+  root.innerHTML = "";
+  const board = document.createElement("div");
+  board.className = "board";
+  PHASES.forEach((phaseName, phaseIndex) => {
+    const col = document.createElement("div");
+    col.className = "phase";
+    col.innerHTML = "<h3>" + phaseName + "</h3>";
+    ENGAGEMENTS.forEach((engagement, engagementIndex) => {
+      if (engagement.phase !== phaseIndex) return;
+      const card = document.createElement("div");
+      card.className = "card";
+      const gates = gatesFor(engagement);
+      const open = gates.filter(g => !g.checked).length;
+      card.innerHTML = "<b>" + engagement.name + "</b>" +
+        "<div class='small'>Cost to date: $" + costOf(engagement).toLocaleString() + " CAD of $" + engagement.budget.toLocaleString() + " budget</div>";
+      gates.forEach((gate, gateIndex) => {
+        const row = document.createElement("label");
+        row.className = "gate";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = gate.checked;
+        box.onchange = () => { engagement.done[engagement.phase][gateIndex] = box.checked; renderBoard(); };
+        row.appendChild(box);
+        row.appendChild(document.createTextNode(gate.label));
+        card.appendChild(row);
+      });
+      const advance = document.createElement("button");
+      advance.className = "advance";
+      const last = engagement.phase === PHASES.length - 1;
+      advance.textContent = last ? "Final phase" : "Advance to " + PHASES[engagement.phase + 1];
+      advance.disabled = open > 0 || last;
+      advance.onclick = () => { engagement.phase += 1; renderBoard(); };
+      card.appendChild(advance);
+      if (open > 0) {
+        const hint = document.createElement("div");
+        hint.className = "gatehint";
+        hint.textContent = open + " gate item(s) open. Advance stays locked until evidence is checked.";
+        card.appendChild(hint);
+      }
+      col.appendChild(card);
+    });
+    board.appendChild(col);
+  });
+  root.appendChild(board);
+}
+
+function renderCost() {
+  const root = document.getElementById("view-cost");
+  let rows = "";
+  let totalCost = 0, totalBudget = 0;
+  ENGAGEMENTS.forEach(engagement => {
+    const cost = costOf(engagement);
+    totalCost += cost; totalBudget += engagement.budget;
+    const ratio = cost / engagement.budget;
+    const signal = ratio < 0.7 ? "<span class='go'>GO</span>" : ratio <= 1.0 ? "<span class='watch'>WATCH</span>" : "<span class='nogo'>NO-GO</span>";
+    const perPhase = PHASES.map((_, i) => engagement.hours[i] ? "$" + (engagement.hours[i] * engagement.rate).toLocaleString() : "-");
+    rows += "<tr><td>" + engagement.name + "</td><td>" + PHASES[engagement.phase] + "</td>" +
+      perPhase.map(v => "<td class='num'>" + v + "</td>").join("") +
+      "<td class='num'>$" + cost.toLocaleString() + "</td><td class='num'>$" + engagement.budget.toLocaleString() + "</td>" +
+      "<td class='num'>" + Math.round(ratio * 100) + "%</td><td>" + signal + "</td></tr>";
+  });
+  root.innerHTML = "<table><tr><th>Engagement</th><th>Phase</th>" +
+    PHASES.map(p => "<th>" + p + "</th>").join("") +
+    "<th>Cost to date</th><th>Budget</th><th>Used</th><th>Signal</th></tr>" + rows +
+    "<tr><th colspan='7'>Portfolio</th><th class='num'>$" + totalCost.toLocaleString() + "</th><th class='num'>$" + totalBudget.toLocaleString() + "</th><th class='num'>" + Math.round(totalCost / totalBudget * 100) + "%</th><th></th></tr></table>" +
+    "<p class='note'>Signal rule: under 70 percent of budget is GO, 70 to 100 percent is WATCH, over budget is NO-GO. " +
+    "The rule is deterministic and visible, so a go or no-go conversation starts from shared numbers, not opinions.</p>";
+}
+
+function renderPlaybooks() {
+  const root = document.getElementById("view-playbooks");
+  root.innerHTML = PHASES.map(phaseName =>
+    "<div class='playbook'><h3>" + phaseName + " playbook</h3>" +
+    "<ol>" + PLAYBOOKS[phaseName].map(item => "<li>" + item + "</li>").join("") + "</ol></div>"
+  ).join("") +
+  "<p class='note'>Each playbook item doubles as a phase gate on the board. Editing the playbook updates the enforcement, which is how reusable patterns become scalable delivery frameworks instead of documents nobody opens.</p>";
+}
+
+function show(name) {
+  ["board", "cost", "playbooks"].forEach(view => {
+    document.getElementById("view-" + view).classList.toggle("hidden", view !== name);
+    document.getElementById("tab-" + view).classList.toggle("active", view === name);
+  });
+}
+
+renderBoard(); renderCost(); renderPlaybooks();
+</script>
+</body>
+</html>
